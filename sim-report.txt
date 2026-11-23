@@ -1,0 +1,27 @@
+﻿================ KING MIKE RTP SIMULATION ================
+Spins: 10,000,000  seed 99  (10.9s)
+Strip lengths: 67, 68, 69, 68, 68
+TOTAL RTP:          95.27%
+  Base game RTP:    42.72%
+  Feature RTP:      52.54%  (of which jackpots 3.19%)
+Hit frequency:      31.72%  (1 in 3.15)
+Feature trigger:    1 in 101.5 spins (98,492 triggers)
+Avg feature win:    53.35x  (std dev 95.78x)
+Max single win:     4205.00x
+Grids filled:       82 (1 in 1201 features)
+Jackpots:           MINI 7619 | MINOR 2851 | MAJOR 369 | GRAND 82
+Boosts from full meters: 13628 (0.138 per trigger)
+Boost combinations (share of triggers, avg win):
+  none                      0.00%  avg 0.00x
+  castle                   18.07%  avg 26.04x
+  decree                   17.82%  avg 31.57x
+  knight                   17.93%  avg 29.56x
+  castle+decree            12.40%  avg 57.94x
+  castle+knight            12.49%  avg 67.35x
+  decree+knight            12.44%  avg 65.69x
+  KING'S FEAST              8.85%  avg 157.63x
+King's Feast:       1 in 1148 spins
+Win distribution: none 68.28% | <1x 18.83% | 1-5x 10.03% | 5-25x 2.26% | 25-100x 0.48% | 100x+ 0.11%
+BONUS BUY STANDARD (75x): RTP 95.11%  avg win 71.33x  over 300,000 buys
+   combos: none 0.00% | castle 14.32% | decree 14.20% | knight 14.27% | castle+decree 13.79% | castle+knight 13.81% | decree+knight 13.82% | castle+decree+knight 15.79%
+BONUS BUY ROYAL (200x): RTP 96.92%  avg win 193.85x  over 300,000 buys

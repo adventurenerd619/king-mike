@@ -1,0 +1,11 @@
+{
+  "appId": "com.kingmike.slots",
+  "appName": "King Mike",
+  "webDir": "app/renderer",
+  "android": {
+    "backgroundColor": "#1a1612",
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false
+  },
+  "plugins": {}
+}
