@@ -223,7 +223,8 @@ class Game {
   wireUi() {
     const u = this.hud;
     const click = (el: HTMLElement, fn: () => void) => el.addEventListener('click', () => { this.audio.resume(); this.audio.click(); fn(); });
-    click(u.spinBtn, () => this.onSpinButton());
+    // SPIN has no button click of its own: the spin start ping is its sound
+    u.spinBtn.addEventListener('click', () => { this.audio.resume(); this.onSpinButton(); });
     click(u.betMinus, () => this.changeBet(-1));
     click(u.betPlus, () => this.changeBet(1));
     click(u.btnTurbo, () => { this.save.settings.turbo = !this.save.settings.turbo; this.refreshAll(); writeSave(this.save); });
@@ -511,12 +512,17 @@ class Game {
   }
   setMeter(c: 'blue' | 'purple' | 'red', level: number, bump = false) {
     const m = this.hud.meterEls[c];
-    const pct = Math.min(100, (level / METERS.max) * 100);
-    m.fill.style.width = pct + '%';
     const full = level >= METERS.max;
-    m.pct.textContent = full ? 'READY!' : pct >= 80 ? `ALMOST! ${Math.floor(pct)}%` : `${Math.floor(pct)}%`;
+    // Display only (the meter maths is unchanged): the bar is drawn on a front-loaded curve so every
+    // gain moves it visibly, e.g. 10% real progress shows as ~28%, 50% as ~68%. It never looks full
+    // until the meter really is full.
+    const p = Math.max(0, Math.min(1, level / METERS.max));
+    const shown = full ? 100 : Math.min(96, Math.pow(p, 0.55) * 100);
+    m.fill.style.width = shown + '%';
+    m.fill.style.opacity = shown > 0 ? '1' : '0';
+    m.pct.textContent = full ? 'READY!' : shown >= 85 ? 'ALMOST!' : '';
     m.root.classList.toggle('full', full);
-    m.root.classList.toggle('almost', !full && pct >= 80);
+    m.root.classList.toggle('almost', !full && shown >= 85);
     if (bump) { m.root.classList.remove('bump'); void m.root.offsetWidth; m.root.classList.add('bump'); }
   }
 

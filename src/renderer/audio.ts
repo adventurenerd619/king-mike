@@ -353,11 +353,11 @@ export class Audio {
     this.tone(1250, t, 0.05, 'triangle', 0.13, { slide: 700 });
     this.noise(t, 0.025, 0.06, 'bandpass', 3200, 3);
   }
-  /** reels released: a low whoosh plus a short rising swish */
+  /** reels released: a soft bell-like ping (no noise) */
   spinStart() {
     const t = this.now;
-    this.noise(t, 0.4, 0.26, 'bandpass', 300, 0.9, 1600);
-    this.tone(110, t, 0.25, 'sine', 0.08, { slide: 180 });
+    this.tone(1175, t, 0.45, 'sine', 0.09, { attack: 0.008, reverb: true });
+    this.tone(2350, t, 0.18, 'sine', 0.015, { attack: 0.008 });
   }
   reelStop(i = 0) {
     const t = this.now;
