@@ -23,7 +23,8 @@
     "test:gamepad": "tsx scripts/check-gamepad.ts",
     "test:gold": "tsx scripts/check-gold.ts",
     "test:controller": "node scripts/build.mjs && electron scripts/test-controller-ui.cjs controller-out",
-    "test:portrait": "node scripts/build.mjs && electron scripts/portrait-check.cjs portrait-out"
+    "test:portrait": "node scripts/build.mjs && electron scripts/portrait-check.cjs portrait-out",
+    "audio:levels": "electron scripts/audio-levels.cjs"
   },
   "author": "King Mike",
   "license": "UNLICENSED",

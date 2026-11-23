@@ -107,7 +107,11 @@ export class Audio {
   constructor() {
     this.ctx = new AudioContext();
     this.master = this.ctx.createGain();
-    this.master.connect(this.ctx.destination);
+    // gentle bus compressor: glues music + effects together and stops big moments from clipping
+    const comp = this.ctx.createDynamicsCompressor();
+    comp.threshold.value = -16; comp.knee.value = 12; comp.ratio.value = 3.5;
+    comp.attack.value = 0.006; comp.release.value = 0.25;
+    this.master.connect(comp).connect(this.ctx.destination);
     this.music = this.ctx.createGain();
     this.sfx = this.ctx.createGain();
     this.music.connect(this.master);
@@ -137,7 +141,7 @@ export class Audio {
     const s = this.settings;
     const t = this.ctx.currentTime;
     this.master.gain.setTargetAtTime(s.muted ? 0 : s.master, t, 0.05);
-    this.music.gain.setTargetAtTime(s.music * 0.55, t, 0.05);
+    this.music.gain.setTargetAtTime(s.music * 0.45, t, 0.05);
     this.sfx.gain.setTargetAtTime(s.sfx, t, 0.05);
   }
 
@@ -206,6 +210,18 @@ export class Audio {
     for (const s of [o, o2, vib, n]) { s.start(t); s.stop(t + dur + 0.05); }
   }
 
+  /** soft low string/drone: triangle through a low-pass, slow attack and release */
+  private bass(midi: number, t: number, dur: number, vol: number, dest: AudioNode) {
+    const o = this.ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = mtof(midi);
+    const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 420; lp.Q.value = 0.5;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(vol, t + 0.06);
+    g.gain.setTargetAtTime(0, t + dur * 0.6, dur * 0.18);
+    o.connect(lp).connect(g).connect(dest);
+    o.start(t); o.stop(t + dur + 0.4);
+  }
+
   private drum(kind: string, t: number, dest: AudioNode, vol = 1) {
     const ctx = this.ctx;
     if (kind === 'K') {
@@ -268,21 +284,35 @@ export class Audio {
       const bar = Math.floor(this.step / 8) % barCount;
       const inBar = this.step % 8;
       const chord = song.chords[bar];
+      // Each pass through the loop is varied so it doesn't feel like a short repeat:
+      //   pass 0 plain, pass 1 adds a harmony flute, pass 2 (base game) is a quiet lute interlude
+      //   with no melody, pass 3 plain with the melody an octave up on the last bars.
+      const pass = Math.floor(this.step / (barCount * 8)) % 4;
+      const interlude = this.track === 'base' && pass === 2;
+      // humanised: slight velocity and timing variation
+      const hv = () => 0.85 + Math.random() * 0.3;
+      const ht = t + (inBar % 2 ? 0.006 : 0) + Math.random() * 0.004;
       // lute arpeggio
-      this.lute(chord[song.arp[inBar]] + 12, t, 0.22, bus);
-      if (inBar === 0) this.lute(chord[0], t, 0.3, bus);
-      // drums
+      this.lute(chord[song.arp[inBar]] + 12, ht, (interlude ? 0.17 : 0.2) * hv(), bus);
+      if (inBar === 0) this.lute(chord[0], t, 0.28 * hv(), bus);
+      // warm bass drone under each half bar
+      if (inBar % 4 === 0) this.bass(chord[0] - 12, t, eighth * 3.8, interlude ? 0.05 : 0.07, bus);
+      // drums (softer in the base game; only a downbeat kick in the interlude)
       const d = song.drums[this.step % song.drums.length];
-      if (d !== '.') this.drum(d, t, bus, 0.8);
-      if (this.track !== 'base' && inBar % 2 === 1) this.drum('T', t + eighth / 2, bus, 0.6);
+      const dv = this.track === 'base' ? 0.55 : 0.75;
+      if (interlude) { if (inBar === 0) this.drum('K', t, bus, 0.4); }
+      else if (d !== '.') this.drum(d, ht, bus, dv * hv());
+      if (this.track !== 'base' && inBar % 2 === 1) this.drum('T', t + eighth / 2, bus, 0.5 * hv());
       // melody
       if (this.melodyLeft <= 0) {
         const [note, len] = song.melody[this.melodyIdx % song.melody.length];
         this.melodyIdx++;
         this.melodyLeft = len;
-        if (note > 0) {
-          this.flute(note, t, len * eighth * 0.95, song.flute, bus);
-          if (song.harmony) this.flute(diatonicShift(note, song.scale, -song.harmony), t, len * eighth * 0.95, song.flute * 0.6, bus);
+        if (note > 0 && !interlude) {
+          const lift = pass === 3 && bar >= barCount - 2 && note < 84 ? 12 : 0;
+          this.flute(note + lift, t, len * eighth * 0.95, song.flute * (lift ? 0.8 : 1), bus);
+          const harm = song.harmony ?? (pass === 1 ? 2 : 0);
+          if (harm) this.flute(diatonicShift(note, song.scale, -harm), t, len * eighth * 0.95, song.flute * 0.55, bus);
         }
       }
       this.melodyLeft--;
@@ -317,12 +347,22 @@ export class Audio {
   }
   private get now() { return this.ctx.currentTime; }
 
-  click() { this.tone(900, this.now, 0.06, 'square', 0.06, { slide: 600 }); }
-  spinStart() { this.noise(this.now, 0.35, 0.12, 'bandpass', 400, 1, 2400); }
+  /** soft wooden tap (was a square-wave beep) */
+  click() {
+    const t = this.now;
+    this.tone(1250, t, 0.05, 'triangle', 0.13, { slide: 700 });
+    this.noise(t, 0.025, 0.06, 'bandpass', 3200, 3);
+  }
+  /** reels released: a low whoosh plus a short rising swish */
+  spinStart() {
+    const t = this.now;
+    this.noise(t, 0.4, 0.26, 'bandpass', 300, 0.9, 1600);
+    this.tone(110, t, 0.25, 'sine', 0.08, { slide: 180 });
+  }
   reelStop(i = 0) {
     const t = this.now;
-    this.tone(160 - i * 6, t, 0.12, 'sine', 0.3, { slide: 70 });
-    this.noise(t, 0.05, 0.12, 'bandpass', 2000, 2);
+    this.tone(150 - i * 6, t, 0.11, 'sine', 0.2, { slide: 70 });
+    this.noise(t, 0.04, 0.09, 'bandpass', 1800, 2.5);
   }
   crownLand(n: number) {
     const t = this.now;
@@ -332,8 +372,8 @@ export class Audio {
   }
   heartbeat(intensity = 1) {
     const t = this.now;
-    this.tone(70, t, 0.18, 'sine', 0.5 * intensity, { slide: 40 });
-    this.tone(64, t + 0.22, 0.2, 'sine', 0.38 * intensity, { slide: 38 });
+    this.tone(72, t, 0.18, 'sine', 0.32 * intensity, { slide: 42 });
+    this.tone(66, t + 0.22, 0.2, 'sine', 0.24 * intensity, { slide: 40 });
   }
   meterFill() {
     const t = this.now;
@@ -349,7 +389,7 @@ export class Audio {
       const n = this.ctx.createBufferSource(); n.buffer = this.noiseBuf;
       const bp = this.ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1100;
       const g = this.ctx.createGain();
-      const v = 0.05 + 0.2 * (t / dur);
+      const v = (0.09 + 0.3 * (t / dur)) * (0.85 + Math.random() * 0.3);
       g.gain.setValueAtTime(v, t0 + t); g.gain.exponentialRampToValueAtTime(0.001, t0 + t + 0.05);
       n.connect(bp).connect(g).connect(this.sfx); n.start(t0 + t, Math.random()); n.stop(t0 + t + 0.06);
     }
@@ -362,35 +402,45 @@ export class Audio {
     notes.forEach((f, i) => {
       for (const det of [0, 4]) {
         const o = this.ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = det;
-        const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2400;
+        // brass-like: the filter opens on each note's attack then mellows
+        const lp = this.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 1.2;
+        lp.frequency.setValueAtTime(900, tt);
+        lp.frequency.exponentialRampToValueAtTime(2600, tt + 0.04);
+        lp.frequency.exponentialRampToValueAtTime(1500, tt + lens[i] + 0.1);
         const g = this.ctx.createGain();
-        g.gain.setValueAtTime(0.0001, tt); g.gain.exponentialRampToValueAtTime(0.07, tt + 0.02);
-        g.gain.setValueAtTime(0.06, tt + lens[i] * 0.8); g.gain.exponentialRampToValueAtTime(0.0001, tt + lens[i] + 0.15);
+        g.gain.setValueAtTime(0.0001, tt); g.gain.exponentialRampToValueAtTime(0.05, tt + 0.025);
+        g.gain.setValueAtTime(0.042, tt + lens[i] * 0.8); g.gain.exponentialRampToValueAtTime(0.0001, tt + lens[i] + 0.15);
         o.connect(lp).connect(g).connect(this.sfx); g.connect(this.reverb);
         o.start(tt); o.stop(tt + lens[i] + 0.2);
       }
       tt += lens[i];
     });
-    this.drum('K', t, this.sfx, 1);
+    this.drum('K', t, this.sfx, 0.7);
   }
   inactive() { this.tone(220, this.now, 0.35, 'triangle', 0.1, { slide: 150 }); }
-  coinTick(p = 0) { this.tone(1800 + p * 600, this.now, 0.05, 'square', 0.025); }
+  /** small metallic tick for count-ups (sine + soft overtone instead of a square wave) */
+  coinTick(p = 0) {
+    const t = this.now, f = 1500 + p * 500;
+    this.tone(f, t, 0.06, 'sine', 0.05);
+    this.tone(f * 2.76, t, 0.03, 'sine', 0.012);
+  }
   coins(n = 6) {
     const t = this.now;
     for (let i = 0; i < n; i++) {
-      const f = 2000 + Math.random() * 2000;
-      this.tone(f, t + i * 0.05 + Math.random() * 0.03, 0.15, 'sine', 0.05);
-      this.tone(f * 1.34, t + i * 0.05 + 0.02, 0.12, 'sine', 0.03);
+      const f = 1700 + Math.random() * 1500;
+      const tt = t + i * 0.05 + Math.random() * 0.03;
+      this.tone(f, tt, 0.16, 'sine', 0.05);
+      this.tone(f * 2.76, tt + 0.005, 0.07, 'sine', 0.014);
     }
   }
   winSmall() { const t = this.now; [784, 988, 1175].forEach((f, i) => this.tone(f, t + i * 0.08, 0.3, 'triangle', 0.1)); }
-  respinTick() { this.tone(520, this.now, 0.08, 'triangle', 0.08); }
+  respinTick() { const t = this.now; this.tone(520, t, 0.1, 'triangle', 0.13); this.tone(1040, t, 0.05, 'sine', 0.03); }
   collect(i: number) { const t = this.now; this.tone(660 * Math.pow(2, (i % 12) / 12), t, 0.25, 'triangle', 0.12, { reverb: true }); this.coinTick(); }
-  rumble(dur = 1.5) { this.noise(this.now, dur, 0.35, 'lowpass', 180, 1); this.tone(50, this.now, dur, 'sine', 0.3); }
-  scroll() { this.noise(this.now, 0.7, 0.18, 'bandpass', 600, 0.7, 2600); }
+  rumble(dur = 1.5) { this.noise(this.now, dur, 0.24, 'lowpass', 180, 1); this.tone(52, this.now, dur, 'sine', 0.18); }
+  scroll() { this.noise(this.now, 0.7, 0.3, 'bandpass', 600, 0.7, 2600); }
   knight() {
     const t = this.now;
-    for (let i = 0; i < 6; i++) { this.drum('S', t + i * 0.11, this.sfx, 0.8); this.drum('K', t + i * 0.11 + 0.05, this.sfx, 0.5); }
+    for (let i = 0; i < 6; i++) { this.drum('S', t + i * 0.11, this.sfx, 0.45); this.drum('K', t + i * 0.11 + 0.05, this.sfx, 0.3); }
     [392, 523, 659, 784].forEach((f, i) => this.tone(f, t + 0.3 + i * 0.09, 0.3, 'sawtooth', 0.05));
   }
   firework() { const t = this.now; this.tone(300, t, 0.4, 'sine', 0.06, { slide: 1500 }); this.noise(t + 0.4, 0.5, 0.25, 'lowpass', 1500, 0.5); }

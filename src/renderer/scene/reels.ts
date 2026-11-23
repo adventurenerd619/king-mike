@@ -1,4 +1,4 @@
-import { Container, Graphics, Sprite } from 'pixi.js';
+import { Container, Graphics } from 'pixi.js';
 import { SymbolView, CELL_W, CELL_H } from './symbols';
 import { STRIPS, randomCrown, type SpinResult, type Crown, type GlowColor } from '../../engine/game';
 import { REELS, ROWS, SYM } from '../../config/math';
@@ -50,8 +50,10 @@ class Reel {
       v.y = (i - 1) * CELL_H + CELL_H / 2 + this.offset;
       const e = this.entries[i];
       if ((v as any)._e !== e) { v.setSymbol(e.sym, e.crown, e.glow, bet); (v as any)._e = e; }
-      const blur = this.state === 'spin' || this.state === 'feeding';
-      v.sprite.scale.y = v.sprite.scale.x * (blur ? 1.12 : 1);
+      // motion stretch grows with reel speed (a cheap motion blur that also works on phones)
+      const moving = this.state === 'spin' || this.state === 'feeding';
+      v.sprite.scale.y = v.sprite.scale.x * (moving ? 1 + Math.min(this.speed, 4.6) * 0.045 : 1);
+      v.sprite.alpha = moving ? 1 - Math.min(this.speed, 4.6) * 0.03 : 1;
     }
   }
   shift() {
@@ -109,8 +111,10 @@ export class Reels extends Container {
   reels: Reel[] = [];
   inner = new Container();
   antGlow: Graphics[] = [];
-  winGlows: Sprite[] = [];
+  /** gold frames drawn around winning cells */
+  frames = new Container();
   private pulse = 0;
+  private hlStart = 0;
   constructor(public getBet: () => number) {
     super();
     this.relayout();
@@ -129,6 +133,7 @@ export class Reels extends Container {
       this.inner.addChild(r.container);
     }
     for (const g of this.antGlow) this.addChild(g);
+    this.addChild(this.frames);
   }
 
   update(dt: number) {
@@ -140,12 +145,20 @@ export class Reels extends Container {
         v.tick(dt);
         if (r.state !== 'idle') continue;
         const hl = (v as any)._hl as string | undefined;
+        // winning cells pop in reel by reel (a left-to-right sweep), then breathe gently
+        const e = this.pulse - this.hlStart - r.index * 70;
         if (hl === 'win') {
-          const s = 1 + Math.sin(this.pulse * 0.009) * 0.07 + 0.05;
-          v.scale.set(s);
+          const pop = e > 0 && e < 320 ? Math.sin((e / 320) * Math.PI) * 0.16 : 0;
+          const breathe = e > 0 ? 0.04 + Math.sin((this.pulse - this.hlStart) * 0.007) * 0.035 : 0;
+          v.scale.set(1 + pop + breathe);
           v.alpha = 1;
-        } else if (hl === 'dim') { v.scale.set(1); v.alpha = 0.4; } else { v.scale.set(1); v.alpha = 1; }
+        } else if (hl === 'dim') { v.scale.set(1); v.alpha = 1 - 0.58 * Math.min(1, Math.max(0, (this.pulse - this.hlStart) / 260)); }
+        else { v.scale.set(1); v.alpha = 1; }
       }
+    }
+    for (const f of this.frames.children) {
+      const e = this.pulse - this.hlStart - (f as any)._delay;
+      f.alpha = e <= 0 ? 0 : Math.min(1, e / 180) * (0.75 + Math.sin(this.pulse * 0.007) * 0.25);
     }
     for (const g of this.antGlow) if (g.visible) g.alpha = 0.6 + Math.sin(this.pulse * 0.012) * 0.4;
   }
@@ -198,10 +211,24 @@ export class Reels extends Container {
   highlight(cells: [number, number][]) {
     const set = new Set(cells.map(([r, y]) => r * 10 + y));
     for (let r = 0; r < REELS; r++) for (let y = 0; y < ROWS; y++) (this.view(r, y) as any)._hl = set.has(r * 10 + y) ? 'win' : 'dim';
+    this.hlStart = this.pulse;
+    this.clearFrames();
+    for (const k of set) {
+      const r = Math.floor(k / 10), y = k % 10;
+      const x0 = r * CELL_W + 7, y0 = y * CELL_H + 7, w = CELL_W - 14, h = CELL_H - 14;
+      const g = new Graphics()
+        .roundRect(x0 - 3, y0 - 3, w + 6, h + 6, 18).stroke({ color: 0xcfae6c, width: 10, alpha: 0.22 })
+        .roundRect(x0, y0, w, h, 15).fill({ color: 0xcfae6c, alpha: 0.1 }).stroke({ color: 0xe8cf8f, width: 3.5, alpha: 0.95 });
+      (g as any)._delay = r * 70;
+      g.alpha = 0;
+      this.frames.addChild(g);
+    }
   }
   clearHighlight() {
     for (let r = 0; r < REELS; r++) for (let y = 0; y < ROWS; y++) (this.view(r, y) as any)._hl = 'none';
+    this.clearFrames();
   }
+  private clearFrames() { for (const c of this.frames.removeChildren()) c.destroy(); }
   /** Set every visible cell (used when returning from the feature). */
   setGrid(res: SpinResult) {
     for (let r = 0; r < REELS; r++) for (let y = 0; y < ROWS; y++) {
