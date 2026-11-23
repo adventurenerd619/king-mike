@@ -22,7 +22,8 @@
     "steam-art": "electron scripts/steam-art.cjs",
     "test:gamepad": "tsx scripts/check-gamepad.ts",
     "test:gold": "tsx scripts/check-gold.ts",
-    "test:controller": "node scripts/build.mjs && electron scripts/test-controller-ui.cjs controller-out"
+    "test:controller": "node scripts/build.mjs && electron scripts/test-controller-ui.cjs controller-out",
+    "test:portrait": "node scripts/build.mjs && electron scripts/portrait-check.cjs portrait-out"
   },
   "author": "King Mike",
   "license": "UNLICENSED",

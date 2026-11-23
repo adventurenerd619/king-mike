@@ -37,7 +37,13 @@ export class Overlays extends Container {
   }
 
   /** Redraw full-screen pieces for the current stage size. */
+  private lastCx = L.cx;
+  private lastCy = L.cy;
   relayout() {
+    // keep anything currently on screen (court shields, celebrations) centred after a rotation
+    const dx = L.cx - this.lastCx, dy = L.cy - this.lastCy;
+    for (const c of this.layer.children) { c.x += dx; c.y += dy; }
+    this.lastCx = L.cx; this.lastCy = L.cy;
     this.dim.clear().rect(0, 0, L.w, L.h).fill(0x0c0a08);
     this.catcher.clear().rect(0, 0, L.w, L.h).fill({ color: 0, alpha: 0.001 });
     this.drawBorder();
@@ -156,7 +162,18 @@ export class Overlays extends Container {
   }
 
   /** Three shields flip to reveal active boosts. */
-  async courtReveal(boosts: Record<BoostKey, boolean>, sources: Partial<Record<BoostKey, string>>, turbo: boolean) {
+  /** One-line explanation of each boost, shown in the Royal Court and on the Boosts card. */
+  static BOOST_HELP: Record<BoostKey, string> = {
+    castle: 'The grid grows to 5x6.\nFill it for the GRAND!',
+    decree: 'A multiplier for every\nCrown at the end.',
+    knight: 'Knights add value to\nCrowns or collect them.',
+  };
+
+  /**
+   * Three shields flip to reveal the boosts, each with a short explanation. If `waitForStart`
+   * is given, the court stays up until the player presses SPIN, so there's time to read it.
+   */
+  async courtReveal(boosts: Record<BoostKey, boolean>, sources: Partial<Record<BoostKey, string>>, turbo: boolean, waitForStart?: () => Promise<void>) {
     await this.showDim(0.75);
     const c = new Container();
     this.layer.addChild(c);
@@ -175,7 +192,10 @@ export class Overlays extends Container {
       const label = new Text({ text: '', style: textStyle(36, '#f1e8d4', 6) });
       label.anchor.set(0.5); label.position.set(L.courtX[i], L.cy + 250);
       c.addChild(label);
-      return { s, label, k };
+      const help = new Text({ text: '', style: { fontFamily: FONT, fontSize: L.orientation === 'portrait' ? 29 : 25, fill: '#e9e0cc', align: 'center', lineHeight: L.orientation === 'portrait' ? 36 : 32, stroke: { color: '#14100b', width: 4 } } });
+      help.anchor.set(0.5, 0); help.position.set(L.courtX[i], L.cy + 300);
+      c.addChild(help);
+      return { s, label, k, help };
     });
     // quick reveal: the Crown colors already hint at the result, so the shields flip in fast succession
     const sk = this.beginSkip();
@@ -194,6 +214,8 @@ export class Overlays extends Container {
         // boosts that don't come from a colored Crown get a note, since they're the surprise
         sh.label.text = BOOST_NAMES[sh.k] + (src === 'meter' ? '\n(Full meter!)' : src === 'gold' ? '\n(Gold Crown bonus!)' : '');
         sh.label.style.fill = '#e9d6a6';
+        sh.help.text = Overlays.BOOST_HELP[sh.k];
+        if (src === 'meter' || src === 'gold') sh.help.y += 34;
         tween(sh.s.scale, { x: 1.22, y: 1.22 }, 150, ease.outQuad).then(() => tween(sh.s.scale, { x: 1.1, y: 1.1 }, 150));
         this.audio.collect(i * 3);
       } else {
@@ -203,8 +225,21 @@ export class Overlays extends Container {
       }
     }));
     if (anyOn) this.audio.fanfare(false); else this.audio.inactive();
-    await sk.wait(turbo ? 550 : 1000);
-    this.endSkip();
+    if (waitForStart) {
+      // stay up until the player starts the bonus
+      this.endSkip();
+      // the subtitle becomes the prompt (visible in both orientations, never behind the control bar)
+      const prompt = sub;
+      prompt.text = 'Press SPIN to begin';
+      prompt.style.fill = '#f1e2b4';
+      prompt.scale.set(1); fit(prompt);
+      const pulse = every((_d, el) => { if (prompt.destroyed) return false; prompt.alpha = 0.55 + Math.sin(el * 0.006) * 0.45; });
+      await waitForStart();
+      void pulse;
+    } else {
+      await sk.wait(turbo ? 550 : 1000);
+      this.endSkip();
+    }
     await tween(c, { alpha: 0 }, 300);
     c.destroy({ children: true });
     await this.hideDim();

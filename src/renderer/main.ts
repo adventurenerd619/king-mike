@@ -7,7 +7,7 @@ import { loadSave, writeSave, loadStatus, type SaveData } from './save';
 import { newStats, recordResult, type StatsBlock } from './stats';
 import { Background } from './scene/background';
 import { Reels } from './scene/reels';
-import { L, setLayout, preferredOrientation, type Orientation } from './layout';
+import { L, setLayout, preferredOrientation, portraitHeight, type Orientation } from './layout';
 import { Mascot } from './scene/mascot';
 import { Effects } from './scene/effects';
 import { Overlays } from './scene/overlays';
@@ -130,19 +130,15 @@ class Game {
   fit() {
     const stage = document.getElementById('stage')!;
     const W = window.innerWidth, H = window.innerHeight;
-    // the screen was turned: switch layout now, or after the current spin/feature finishes
+    // the screen was turned (or resized to a different shape): switch layout right away, even mid-bonus
     const want = preferredOrientation(W, H);
-    const tallH = want === 'portrait' ? Math.max(1920, Math.min(2400, Math.round((1080 * H) / W))) : L.h;
-    if (want !== L.orientation || (want === 'portrait' && tallH !== L.h)) {
-      if (this.app?.renderer && this.reels && !this.busy) this.applyLayout(want);
-      else if (this.reels) this.pendingOrientation = want;
-    }
+    const wantH = want === 'portrait' ? portraitHeight(W, H) : L.h;
+    if ((want !== L.orientation || wantH !== L.h) && this.app?.renderer && this.reels) this.applyLayout(want);
     const s = Math.min(W / L.w, H / L.h);
     stage.style.transform = `translate(${(W - L.w * s) / 2}px, ${(H - L.h * s) / 2}px) scale(${s})`;
     if (this.app?.renderer) this.app.renderer.resize(L.w, L.h, this.renderRes());
   }
 
-  pendingOrientation: Orientation | null = null;
   frame!: Sprite;
   /** Size the DOM stage for the active layout (CSS switches the UI via the .portrait class). */
   applyStageSize() {
@@ -150,7 +146,9 @@ class Game {
     stage.style.width = L.w + 'px';
     stage.style.height = L.h + 'px';
     stage.classList.toggle('portrait', L.orientation === 'portrait');
-    stage.style.setProperty('--py', (L.dy ?? 0) + 'px');
+    stage.style.setProperty('--p-meters', (L.metersTop ?? 0) + 'px');
+    stage.style.setProperty('--p-panel', (L.panelTop ?? 0) + 'px');
+    stage.style.setProperty('--p-panel-left', (L.panelLeft ?? 360) + 'px');
   }
   /** Re-position the Pixi scene for the active layout. */
   relayoutScene() {
@@ -160,9 +158,9 @@ class Game {
     this.mascot.position.set(L.mascot.x, L.mascot.y);
     this.mascot.scale.set(L.mascot.s);
     this.overlays.relayout();
+    this.grid.relayout();
   }
   applyLayout(o: Orientation) {
-    this.pendingOrientation = null;
     setLayout(o, window.innerWidth, window.innerHeight);
     this.applyStageSize();
     this.relayoutScene();
@@ -695,13 +693,24 @@ class Game {
     this.hud.autoMenu.style.display = 'none';
     this.spin();
   }
+  /** Fill the Boosts card with what each active boost does, so it's clear during the bonus. */
+  describeBoosts(b: Record<BoostKey, boolean>, decreeMult?: number) {
+    const help: Record<BoostKey, string> = {
+      castle: 'Grid is 5x6: fill it for the GRAND',
+      decree: decreeMult ? `Every Crown pays x${decreeMult} at the end` : 'Multiplies every Crown at the end',
+      knight: 'Knights add value to Crowns or collect them',
+    };
+    const lines = BOOST_KEYS.filter((k) => b[k]).map((k) => help[k]);
+    this.hud.fpHelp.textContent = lines.length ? lines.join('\n') : '';
+  }
+
   /** Set while a Royal Treasury respin is waiting for the player to press SPIN. */
   respinWaiter: (() => void) | null = null;
   /** Wait for SPIN / Space / A / a tap on the game before the next respin. */
-  waitForRespin(): Promise<void> {
+  waitForRespin(label = 'RESPIN'): Promise<void> {
     const u = this.hud;
     u.spinBtn.classList.add('respin');
-    u.spinBtn.innerHTML = 'RESPIN';
+    u.spinBtn.innerHTML = label;
     u.fpPrompt.classList.add('show');
     u.fpPrompt.textContent = 'Press SPIN';
     return new Promise((resolve) => {
@@ -853,7 +862,6 @@ class Game {
     // the win was already credited and recorded in commitResult(); just reveal the final balance
     this.pendingWin = 0;
     this.busy = false;
-    if (this.pendingOrientation) this.applyLayout(this.pendingOrientation);
     this.setBalance();
     if (res.totalWin > 0) this.setWin(res.totalWin);
     this.busy = false;
@@ -910,7 +918,7 @@ class Game {
     await this.overlays.banner('ROYAL TREASURY!', f.bought ? (f.bought === 'royal' ? 'Royal Buy — the King\'s Feast awaits' : 'Bonus Buy') : `${crownCells.length} Crowns!`, '#e9d6a6', tb() ? 900 : 1500);
     this.audio.playMusic('hold');
     this.inCourt = true;
-    await this.overlays.courtReveal(f.boosts, f.sources, tb());
+    await this.overlays.courtReveal(f.boosts, f.sources, tb(), () => this.waitForRespin('START'));
     // fast-forward covers the shield reveal only
     this.inCourt = false;
     this.fast = false;
@@ -925,6 +933,7 @@ class Game {
     u.meterHint.style.visibility = 'hidden';
     u.featurePanel.style.display = 'flex';
     for (const b of BOOST_KEYS) u.chips[b].classList.toggle('on', f.boosts[b]);
+    this.describeBoosts(f.boosts);
     u.fpMult.style.display = 'none';
     this.setRespins(3);
     (this as any).reelLayer.visible = false;
@@ -940,6 +949,7 @@ class Game {
     if (f.boosts.decree) {
       await this.overlays.decreeReveal(f.decreeMult);
       u.fpMult.textContent = `Royal Decree x${f.decreeMult}`;
+      this.describeBoosts(f.boosts, f.decreeMult);
       u.fpMult.style.display = 'block';
     }
     await wait(300);

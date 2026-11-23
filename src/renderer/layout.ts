@@ -1,7 +1,7 @@
 /**
  * Screen layouts. The game is designed on a fixed stage that is scaled to fit the window:
  *   landscape 1920x1080 (desktop, Steam Deck, phones held sideways)
- *   portrait  1080x1920 (phones held upright)
+ *   portrait  1080 x 1920..2400 (phones held upright; the height follows the phone's shape)
  * Everything that is positioned in stage coordinates reads it from here.
  */
 import { CELL_W, CELL_H } from './scene/symbols';
@@ -26,8 +26,10 @@ export interface Layout {
   meters: Record<'blue' | 'purple' | 'red', Pt>;
   /** x positions of the three Royal Court shields */
   courtX: number[];
-  /** portrait: how far the upper UI is shifted down on tall phones */
-  dy?: number;
+  /** portrait: DOM positions (stage px) of the meters row and the top side panel */
+  metersTop?: number;
+  panelTop?: number;
+  panelLeft?: number;
 }
 
 const REELS_W = CELL_W * 5, ROWS3_H = CELL_H * 3, ROWS6_H = CELL_H * 6;
@@ -41,45 +43,53 @@ export const LANDSCAPE: Layout = {
   totalPos: { x: 1690, y: 470 },
   meters: { blue: { x: 661, y: 163 }, purple: { x: 960, y: 163 }, red: { x: 1259, y: 163 } },
   courtX: [600, 960, 1320],
-  dy: 0,
+  metersTop: 134,
+  panelTop: 250,
 };
 
-const P6 = 0.655;
-export const PORTRAIT: Layout = {
-  orientation: 'portrait', w: 1080, h: 1920, cx: 540, cy: 760,
-  reelX: (1080 - REELS_W) / 2, reelY: 350,
-  six: { s: P6, x: 540 - (REELS_W * P6) / 2, y: 300 },
-  mascot: { x: 22, y: 1010, s: 0.78 },
-  // cover the tall stage with the hall art, centred on the middle window
-  bg: { s: 1920 / 1080, x: 540 - 960 * (1920 / 1080), y: 0 },
-  totalPos: { x: 726, y: 1110 },
-  meters: { blue: { x: 200, y: 266 }, purple: { x: 540, y: 266 }, red: { x: 880, y: 266 } },
-  courtX: [215, 540, 865],
-};
-void ROWS3_H; void ROWS6_H;
+/** Portrait control bar height (stage px); CSS #stage.portrait #hud uses the same value. */
+export const PORTRAIT_HUD_H = 460;
+
+/**
+ * Portrait, from the top: jackpots, then King Mike with Buy Bonus and the info board,
+ * then the bonus meters and the reels just above the control bar at the bottom.
+ */
+function portrait(h: number): Layout {
+  const reelY = h - PORTRAIT_HUD_H - 40 - 40 - ROWS3_H; // reel frame ends 40px above the control bar
+  const metersTop = reelY - 40 - 82;
+  const topStart = 236; // below the jackpot plaques
+  // King Mike grows into the space taller phones have (0.8x to 0.95x); Buy Bonus + info board sit beside him
+  const ms = Math.max(0.8, Math.min(0.95, (metersTop - 24 - topStart - 30) / 520)), mh = 520 * ms;
+  const mascotY = topStart + Math.max(0, (metersTop - 24 - topStart - mh) / 2);
+  const panelLeft = Math.round(22 + 400 * ms + 8);
+  const panelTop = Math.round(mascotY + Math.max(20, (mh - 250) / 2));
+  // expanded 5x6 grid in the bonus: bottom-aligned with the reels, as big as fits below King Mike
+  const sixS = Math.max(0.6, Math.min(0.85, (reelY + ROWS3_H - (mascotY + mh + 50)) / ROWS6_H));
+  const cardW = (1080 - 20 - panelLeft - 24) / 3;
+  return {
+    orientation: 'portrait', w: 1080, h,
+    cx: 540, cy: Math.round(h * 0.42),
+    reelX: (1080 - REELS_W) / 2, reelY,
+    six: { s: sixS, x: 540 - (REELS_W * sixS) / 2, y: reelY + ROWS3_H - ROWS6_H * sixS },
+    mascot: { x: 22, y: mascotY, s: ms },
+    bg: { s: h / 1080, x: 540 - 960 * (h / 1080), y: 0 },
+    totalPos: { x: panelLeft + cardW + 12 + cardW / 2, y: panelTop + 90 },
+    meters: { blue: { x: 200, y: metersTop + 27 }, purple: { x: 540, y: metersTop + 27 }, red: { x: 880, y: metersTop + 27 } },
+    courtX: [215, 540, 865],
+    metersTop, panelTop, panelLeft,
+  };
+}
 
 /** The active layout (mutated in place so importers always see the current one). */
 export const L: Layout = { ...LANDSCAPE };
 
-/**
- * Activate a layout. Portrait stretches to the phone's shape (taller than 16:9 phones get a taller
- * stage): the control bar stays at the bottom and everything above shifts down by half the extra height.
- */
+/** Portrait stage height for a viewport: follows the phone's shape (16:9 up to 20:9). */
+export function portraitHeight(vw: number, vh: number) {
+  return Math.max(1920, Math.min(2400, Math.round((1080 * vh) / vw)));
+}
+
 export function setLayout(o: Orientation, vw = 1080, vh = 1920) {
-  if (o === 'landscape') { Object.assign(L, LANDSCAPE); return; }
-  const h = Math.max(1920, Math.min(2400, Math.round((1080 * vh) / vw)));
-  const dy = Math.round((h - 1920) / 2);
-  const P = PORTRAIT;
-  const s = h / 1080;
-  Object.assign(L, {
-    ...P, h, cy: P.cy + dy, reelY: P.reelY + dy,
-    six: { ...P.six, y: P.six.y + dy },
-    mascot: { ...P.mascot, y: P.mascot.y + dy },
-    bg: { s, x: 540 - 960 * s, y: 0 },
-    totalPos: { x: P.totalPos.x, y: P.totalPos.y + dy },
-    meters: { blue: { x: 200, y: 266 + dy }, purple: { x: 540, y: 266 + dy }, red: { x: 880, y: 266 + dy } },
-    dy,
-  });
+  Object.assign(L, o === 'portrait' ? portrait(portraitHeight(vw, vh)) : LANDSCAPE);
 }
 
 /** Which layout suits a viewport: portrait when it's clearly taller than wide. */

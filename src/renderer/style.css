@@ -30,8 +30,8 @@ html, body { margin: 0; height: 100%; background: #120e0a; overflow: hidden; use
 #ui { position: absolute; inset: 0; pointer-events: none; }
 #ui > * { pointer-events: auto; }
 #ui .passive { pointer-events: none; }
-#jackpots, #meters, #sidePanel, #featurePanel { transition: filter .25s; }
-#ui.dimmed #jackpots, #ui.dimmed #meters, #ui.dimmed #sidePanel, #ui.dimmed #featurePanel { filter: brightness(.4) saturate(.7); }
+#jackpots, #meters, #sidePanel, #featurePanel { transition: filter .25s, opacity .25s; }
+#ui.dimmed #jackpots, #ui.dimmed #meters, #ui.dimmed #sidePanel, #ui.dimmed #featurePanel { filter: brightness(.4) saturate(.7); opacity: .18; }
 
 /* ---------- loading ---------- */
 #loading { position: absolute; inset: 0; background: radial-gradient(circle at 50% 40%, #4a3424, #140e09 72%); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 100; transition: opacity .6s; }
@@ -247,31 +247,45 @@ button:focus:not(:focus-visible) { outline: none; }
 #toast.show { opacity: 1; }
 
 /* =================================================================
-   PORTRAIT LAYOUT (phones held upright): stage is 1080 x 1920
+   PORTRAIT LAYOUT (phones held upright): stage is 1080 wide, 1920-2400 tall.
+   Top: jackpots, then King Mike with Buy Bonus and the info board.
+   Bottom: bonus meters and reels, right above a large touch-friendly control bar.
+   (--p-meters / --p-panel are set from layout.ts)
    ================================================================= */
-#stage.portrait #jackpots { left: 30px; top: calc(14px + var(--py, 0px)); width: 1020px; height: auto; flex-wrap: wrap; align-items: stretch; align-content: flex-start; gap: 12px; }
+#stage.portrait #jackpots { left: 30px; top: 14px; width: 1020px; height: auto; flex-wrap: wrap; align-items: stretch; align-content: flex-start; gap: 12px; }
 #stage.portrait .jp { flex: 1 1 30%; height: 90px; }
 #stage.portrait .jp.grand { flex: 1 1 100%; order: -1; height: 104px; }
-#stage.portrait #meters { left: 40px; top: calc(238px + var(--py, 0px)); width: 1000px; }
+#stage.portrait #meters { left: 40px; top: var(--p-meters, 760px); width: 1000px; }
 
-#stage.portrait #sidePanel { left: 400px; top: calc(1020px + var(--py, 0px)); width: 660px; flex-direction: row; align-items: flex-start; gap: 16px; }
-#stage.portrait #buyBtn { width: 220px; height: 220px; flex: none; font-size: 32px; }
-#stage.portrait #sidePanel .card { width: 420px !important; font-size: 16px; padding: 12px 14px; }
+#stage.portrait #sidePanel { left: var(--p-panel-left, 360px); top: var(--p-panel, 300px); right: 20px; width: auto; flex-direction: row; align-items: flex-start; gap: 16px; }
+#stage.portrait #buyBtn { width: 230px; height: 230px; flex: none; font-size: 34px; }
+#stage.portrait #sidePanel .card { flex: 1; width: auto !important; font-size: 18px; padding: 14px 16px; }
 
-#stage.portrait #featurePanel { left: 400px; top: calc(1020px + var(--py, 0px)); width: 650px; flex-direction: row; align-items: stretch; gap: 12px; }
+#stage.portrait #featurePanel { left: var(--p-panel-left, 360px); top: var(--p-panel, 300px); right: 20px; width: auto; flex-direction: row; align-items: stretch; gap: 12px; }
 #stage.portrait #featurePanel .card { flex: 1; padding: 10px 8px; }
 #stage.portrait #featurePanel .big { font-size: 56px; }
 #stage.portrait #featurePanel .total { font-size: 32px; }
 #stage.portrait #featurePanel .boostRow { flex-direction: column; gap: 6px; align-items: center; }
+#stage.portrait #featurePanel .boostHelp { font-size: 19px; line-height: 1.3; text-align: center; }
 
-#stage.portrait #hud { height: 400px; flex-wrap: wrap; align-content: center; justify-content: center; padding: 18px 20px; gap: 16px 14px; }
-#stage.portrait #balanceBox, #stage.portrait #winBox { width: 320px; order: 1; }
-#stage.portrait #betBox { width: 330px; order: 1; }
-#stage.portrait .hud-col.btns { order: 2; width: 330px; }
-#stage.portrait .hud-col.cash { order: 2; width: 190px; }
-#stage.portrait #spinBtn { order: 2; margin-left: 0; top: 0; }
-#stage.portrait .hud-col.right { order: 2; width: 150px; }
-#stage.portrait #autoMenu, #stage.portrait #denomMenu { bottom: 420px; }
+/* control bar: two rows, big targets for thumbs */
+#stage.portrait #hud { height: 460px; flex-wrap: wrap; align-content: space-evenly; justify-content: center; padding: 16px 18px; gap: 14px 12px; }
+#stage.portrait #balanceBox, #stage.portrait #winBox { width: 330px; order: 1; padding: 12px 16px; }
+#stage.portrait #betBox { width: 350px; order: 1; padding: 10px 14px; }
+#stage.portrait .box .cap { font-size: 18px; }
+#stage.portrait .box .num { font-size: 50px; }
+#stage.portrait #betBox .btn { width: 78px; height: 78px; font-size: 48px; }
+#stage.portrait .hud-col.btns { order: 2; width: 390px; gap: 10px; }
+#stage.portrait .hud-col.btns .rowb { gap: 10px; }
+#stage.portrait .hud-col.btns .btn { font-size: 22px !important; white-space: nowrap; letter-spacing: .02em; padding: 0 6px !important; height: 66px; }
+#stage.portrait .hud-col.cash { order: 2; width: 230px; gap: 14px; }
+#stage.portrait .hud-col.cash .btn { font-size: 27px; height: 100px; padding: 0 8px; }
+#stage.portrait #spinBtn { order: 2; margin-left: 0; top: 0; width: 196px; height: 196px; font-size: 42px; }
+#stage.portrait .hud-col.right { order: 2; width: 180px; gap: 14px; }
+#stage.portrait .hud-col.right .btn { font-size: 27px; height: 100px; padding: 0 8px; }
+#stage.portrait #autoMenu, #stage.portrait #denomMenu { bottom: 480px; }
+#stage.portrait #autoMenu .btn { font-size: 28px; padding: 14px 18px; }
+#stage.portrait .denomGrid .btn { padding: 14px 4px; }
 
 #stage.portrait .modal { max-width: 1040px; min-width: 0; padding: 40px 28px 32px; }
 #stage.portrait .modal h2 { font-size: 40px; }
@@ -304,3 +318,6 @@ button:focus:not(:focus-visible) { outline: none; }
 .btn.pad-focus, .book .tab.pad-focus { animation: padPulse 1.2s ease-in-out infinite; }
 @keyframes padPulse { 50% { box-shadow: 0 0 0 9px rgba(207,174,108,.45), 0 0 18px 6px rgba(255,236,170,.4); } }
 .book .tab.pad-focus { transform: translateY(-6px) scale(1.06); }
+/* what each active boost does, on the Boosts card during the bonus */
+#featurePanel .boostHelp { margin-top: 8px; font-size: 17px; line-height: 1.35; white-space: pre-line; color: var(--ink); text-align: left; }
+#featurePanel .boostHelp:empty { display: none; }

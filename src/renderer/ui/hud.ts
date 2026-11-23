@@ -44,6 +44,7 @@ export function buildHud(root: HTMLElement) {
   // feature panel
   const fpRespins = h('div', { class: 'big' }, '3');
   const fpPrompt = h('div', { class: 'respinPrompt' }, 'Press SPIN');
+  const fpHelp = h('div', { class: 'boostHelp' }, '');
   const pips = h('div', { class: 'pips' }, h('div', { class: 'pip on' }), h('div', { class: 'pip on' }), h('div', { class: 'pip on' }));
   const fpTotal = h('div', { class: 'total' }, '0.00');
   const fpMult = h('div', { class: 'center', style: { fontSize: '30px', fontWeight: 'bold', color: '#5e4e70', display: 'none' } }, '');
@@ -55,7 +56,7 @@ export function buildHud(root: HTMLElement) {
   const featurePanel = h('div', { id: 'featurePanel' },
     h('div', { class: 'card' }, h('h3', {}, 'RESPINS'), fpRespins, pips, fpPrompt),
     h('div', { class: 'card' }, h('h3', {}, 'TREASURY'), fpTotal, fpMult),
-    h('div', { class: 'card' }, h('h3', {}, 'BOOSTS'), h('div', { class: 'boostRow' }, chips.castle, chips.decree, chips.knight)),
+    h('div', { class: 'card' }, h('h3', {}, 'BOOSTS'), h('div', { class: 'boostRow' }, chips.castle, chips.decree, chips.knight), fpHelp),
   );
 
   // HUD
@@ -154,7 +155,7 @@ export function buildHud(root: HTMLElement) {
     credits.bg, buy.bg, settings.bg, ledger.bg, confirm.bg);
 
   return {
-    jpVals, jpEls, meters, meterEls, meterHint, sidePanel, buyBtn, featurePanel, fpRespins, fpPrompt, pips, fpTotal, fpMult, chips,
+    jpVals, jpEls, meters, meterEls, meterHint, sidePanel, buyBtn, featurePanel, fpRespins, fpPrompt, fpHelp, pips, fpTotal, fpMult, chips,
     btnMenu, btnStats, btnSettings, btnFull, btnDenom, btnMoney, balCap, denomMenu, denomGrid, btnAdd, btnCash, balance, win, bet, betMinus, betPlus, spinBtn, btnAuto, btnTurbo,
     autoMenu, autoOpts, credits, creditBtns, creditInput, creditAddBtn, creditHint, buy, buyStd, buyRoyal, buyNote, settings, sliders, muteBtn, quitBtn, controllersInfo,
     ledger, ledgerBody, btnFullStats, btnNewSession, btnContinue, confirm, confirmText, confirmYes, confirmNo, toast, debug,

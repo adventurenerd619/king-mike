@@ -231,6 +231,21 @@ export class Grid extends Container {
     }
   }
 
+  /** Re-position the grid for a new screen layout (also mid-bonus, after rotating the phone). */
+  relayout() {
+    if (this.rows === 6) {
+      const { s, x, y } = L.six;
+      this.board.scale.set(s);
+      this.board.position.set(x, y);
+      this.frame6.scale.set(s);
+      this.frame6.position.set(x - 40 * s, y - 40 * s);
+    } else {
+      this.board.scale.set(1);
+      this.board.position.set(L.reelX, L.reelY - 3 * CELL_H);
+      this.frame3.position.set(L.reelX - 40, L.reelY - 40);
+    }
+  }
+
   hide() {
     this.visible = false;
     this.layout3();
